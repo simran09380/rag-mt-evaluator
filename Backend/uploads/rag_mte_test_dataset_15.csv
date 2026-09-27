@@ -1,0 +1,16 @@
+﻿id,source,hypothesis,reference,source_lang,target_lang,domain
+1,The government announced a new healthcare policy today.,सरकार ने आज एक नई स्वास्थ्य सेवा नीति की घोषणा की।,सरकार ने आज एक नई स्वास्थ्य नीति की घोषणा की।,en,hi,healthcare
+2,The hospital introduced a new emergency care unit.,अस्पताल ने एक नई आपातकालीन देखभाल इकाई शुरू की।,अस्पताल ने एक नई आपातकालीन देखभाल इकाई शुरू की।,en,hi,healthcare
+3,Doctors advised patients to drink enough water every day.,डॉक्टरों ने मरीजों को हर दिन पर्याप्त पानी पीने की सलाह दी।,डॉक्टरों ने मरीजों को प्रतिदिन पर्याप्त पानी पीने की सलाह दी।,en,hi,healthcare
+4,The clinic will provide free medical checkups this month.,क्लिनिक इस महीने मुफ्त चिकित्सा जांच प्रदान करेगा।,क्लिनिक इस महीने मुफ्त चिकित्सा जांच की सुविधा देगा।,en,hi,healthcare
+5,The ministry released a report on public health yesterday.,मंत्रालय ने कल सार्वजनिक स्वास्थ्य पर एक रिपोर्ट जारी की।,मंत्रालय ने कल सार्वजनिक स्वास्थ्य पर एक रिपोर्ट जारी की।,en,hi,healthcare
+6,The new program will provide financial support to patients.,नई योजना मरीजों को वित्तीय सहायता प्रदान करेगी।,नई योजना मरीजों को आर्थिक सहायता प्रदान करेगी।,en,hi,healthcare
+7,Researchers developed a new method for detecting infections.,शोधकर्ताओं ने संक्रमण का पता लगाने के लिए एक नई विधि विकसित की।,शोधकर्ताओं ने संक्रमण का पता लगाने की एक नई विधि विकसित की।,en,hi,healthcare
+8,The patient was prescribed antibiotics for a bacterial infection.,मरीज को जीवाणु संक्रमण के लिए एंटीबायोटिक्स दी गईं।,मरीज को जीवाणु संक्रमण के लिए एंटीबायोटिक्स निर्धारित की गईं।,en,hi,healthcare
+9,The vaccination campaign will begin next Monday.,टीकाकरण अभियान अगले सोमवार से शुरू होगा।,टीकाकरण अभियान अगले सोमवार को शुरू होगा।,en,hi,healthcare
+10,The medical team treated more than one hundred patients.,चिकित्सा दल ने एक सौ से अधिक मरीजों का इलाज किया।,चिकित्सा दल ने सौ से अधिक मरीजों का इलाज किया।,en,hi,healthcare
+11,The hospital installed modern diagnostic equipment.,अस्पताल ने आधुनिक नैदानिक उपकरण स्थापित किए।,अस्पताल ने आधुनिक जांच उपकरण स्थापित किए।,en,hi,healthcare
+12,Patients should follow their doctor's instructions carefully.,मरीजों को अपने डॉक्टर के निर्देशों का सावधानीपूर्वक पालन करना चाहिए।,मरीजों को अपने डॉक्टर के निर्देशों का ध्यानपूर्वक पालन करना चाहिए।,en,hi,healthcare
+13,The research team published its findings in a medical journal.,शोध दल ने अपने निष्कर्ष एक चिकित्सा पत्रिका में प्रकाशित किए।,शोध दल ने अपने निष्कर्ष एक मेडिकल जर्नल में प्रकाशित किए।,en,hi,healthcare
+14,The health department launched a campaign against seasonal diseases.,स्वास्थ्य विभाग ने मौसमी बीमारियों के खिलाफ एक अभियान शुरू किया।,स्वास्थ्य विभाग ने मौसमी रोगों के खिलाफ एक अभियान शुरू किया।,en,hi,healthcare
+15,The nurse checked the patient's blood pressure before the examination.,जांच से पहले नर्स ने मरीज का रक्तचाप जांचा।,परीक्षण से पहले नर्स ने मरीज का रक्तचाप मापा।,en,hi,healthcare
