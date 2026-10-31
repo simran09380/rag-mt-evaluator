@@ -135,7 +135,9 @@ async def evaluate(
                 # -------------------------
                 preprocessing_result = preprocess(
                     record["source"],
-                    record["hypothesis"]
+                    record["hypothesis"],
+                    source_lang=record.get("source_lang"),
+                    target_lang=record.get("target_lang"),
                 )
                 record["preprocessing"] = preprocessing_result
 
@@ -172,7 +174,7 @@ async def evaluate(
                     term_records.append({
                         "term": term["term"],
                         "language": source_language,
-                        "domain": record["domain"],
+                        "domain": record.get("domain", "general"),
                         "source_type": "extracted_terminology",
                         "authority": "unknown",
                         "document_id": record.get("document_id"),
@@ -185,7 +187,7 @@ async def evaluate(
                     term_records.append({
                         "term": term["term"],
                         "language": target_language,
-                        "domain": record["domain"],
+                        "domain": record.get("domain", "general"),
                         "source_type": "extracted_terminology",
                         "authority": "unknown",
                         "document_id": record.get("document_id"),
@@ -204,7 +206,7 @@ async def evaluate(
                             "entity": entity["entity"],
                             "label": entity["label"],
                             "language": source_language,
-                            "domain": record["domain"],
+                            "domain": record.get("domain", "general"),
                             "source_type": (
                                 "named_entity_extraction"
                             ),
@@ -222,7 +224,7 @@ async def evaluate(
                             "entity": entity["entity"],
                             "label": entity["label"],
                             "language": target_language,
-                            "domain": record["domain"],
+                            "domain": record.get("domain", "general"),
                             "source_type": (
                                 "named_entity_extraction"
                             ),
@@ -256,28 +258,31 @@ async def evaluate(
             )
 
             # ==================================================
-            # MODULE 3 + MODULE 5
+            # MODULE 3 + MODULE 5: QUERY GENERATION + RETRIEVAL
             # ==================================================
 
             query_results = []
+            evaluation_inputs = []
+            record_lookup = {}
 
             llm_evaluator = LLMEvaluator()
-            mqm_service = MQMService()
             score_fusion = ScoreFusion()
 
-            for record in dataset["data"]:
+            query_retrieval_service = QueryRetrievalService(
+                chunks=embedded_chunks,
+                index_manager=index_manager
+            )
+
+            # First retrieve evidence for every record.
+            # Then evaluate the records in batches.
+            for index, record in enumerate(dataset["data"]):
 
                 record_queries = generate_queries(
                     source_text=record["source"],
                     mt_output=record["hypothesis"],
                     source_lang=record.get("source_lang"),
                     target_lang=record.get("target_lang"),
-                    domain=record.get("domain")
-                )
-
-                query_retrieval_service = QueryRetrievalService(
-                    chunks=embedded_chunks,
-                    index_manager=index_manager
+                    domain=record.get("domain") or "general"
                 )
 
                 record_retrieval = (
@@ -294,62 +299,200 @@ async def evaluate(
                     )
                 )
 
+                evidence_items = build_llm_evidence(record_retrieval)
+
+                # Ensure every record has a stable, unique ID for batch mapping.
+                record_id = str(
+                    record.get("id")
+                    if record.get("id") is not None
+                    else f"record_{index + 1}"
+                )
+
+                if record_id in record_lookup:
+                    record_id = f"{record_id}_{index + 1}"
+
+                record_lookup[record_id] = {
+                    "record": record,
+                    "evidence": evidence_items,
+                }
+
                 query_results.append({
-                    "record_id": record.get("id"),
+                    "record_id": record.get("id", record_id),
                     "queries": record_queries,
                     "retrieval": record_retrieval
                 })
-                # -------------------------
-                # MODULE 8: LLM EVALUATION
-                # -------------------------
 
-                evidence_items = build_llm_evidence(
-                    record_retrieval
+                evaluation_inputs.append({
+                    "record_id": record_id,
+                    "source": record["source"],
+                    "translation": record["hypothesis"],
+                    "source_lang": record.get("source_lang"),
+                    "target_lang": record.get("target_lang"),
+                    "domain": record.get("domain"),
+                    "reference": record.get("reference"),
+                    "evidence": evidence_items,
+                    "metrics": record.get("metrics") or {},
+                    "evaluation_instructions": None,
+                })
+
+            # ==================================================
+            # MODULE 8: BATCH LLM EVALUATION
+            # ==================================================
+
+            # One request per provider per batch, rather than per sentence.
+            llm_batch_results = llm_evaluator.evaluate_batch(
+                evaluation_inputs
+            )
+
+            # ==================================================
+            # MODULE 9: BATCH MQM + MODULE 10: SCORE FUSION
+            # ==================================================
+
+            for record_id, context in record_lookup.items():
+                record = context["record"]
+                evidence_items = context["evidence"]
+
+                llm_evaluations = llm_batch_results.get(
+                    record_id,
+                    {
+                        "gemini": {
+                            "evaluation": None,
+                            "model": None,
+                            "supported_by_evidence": False,
+                            "error": "No batch evaluation result returned.",
+                        },
+                        "qwen": {
+                            "evaluation": None,
+                            "model": None,
+                            "supported_by_evidence": False,
+                            "error": "No batch evaluation result returned.",
+                        },
+                    },
                 )
 
-                llm_evaluation = llm_evaluator.evaluate(
-                    source=record["source"],
-                    translation=record["hypothesis"],
-                    source_lang=record.get("source_lang"),
-                    target_lang=record.get("target_lang"),
-                    domain=record.get("domain"),
-                    reference=record.get("reference"),
-                    evidence=evidence_items,
-                    metrics=record.get("metrics"),
-                    evaluation_instructions=None
-                )
+                # Initialise result containers and prepare valid MQM inputs
+                # separately for Gemini and Qwen.
+                mqm_evaluations = {}
+                final_evaluations = {}
+                for provider in ("gemini", "qwen"):
+                    provider_result = llm_evaluations.get(provider)
 
-                mqm_service = MQMService()
+                    if (
+                        not isinstance(provider_result, dict)
+                        or provider_result.get("evaluation") is None
+                    ):
+                        error_message = (
+                            provider_result.get(
+                                "error",
+                                "LLM evaluation failed; MQM was skipped.",
+                            )
+                            if isinstance(provider_result, dict)
+                            else "Missing or invalid LLM evaluation result."
+                        )
 
-                mqm_evaluation = mqm_service.classify(
-                    source=record["source"],
-                    translation=record["hypothesis"],
-                    source_lang=record.get("source_lang"),
-                    target_lang=record.get("target_lang"),
-                    domain=record.get("domain"),
-                    reference=record.get("reference"),
-                    evidence=evidence_items,
-                    llm_evaluation=llm_evaluation,
-                )
+                        mqm_evaluations[provider] = {
+                            "error": error_message
+                        }
+                        final_evaluations[provider] = {
+                            "error": error_message
+                        }
+                        continue
 
-                # ==================================================
-                # MODULE 10: SCORE FUSION
-                # ==================================================
+                # Store LLM results now; MQM batch calls are performed
+                # across the full dataset below.
+                record["llm_evaluations"] = llm_evaluations
+                record["mqm_evaluations"] = mqm_evaluations
+                record["final_evaluations"] = final_evaluations
 
-                score_fusion = ScoreFusion()
+            # Collect all eligible records per provider and classify MQM
+            # in batches across the entire dataset.
+            for provider in ("gemini", "qwen"):
+                provider_mqm_inputs = []
 
-                final_evaluation = score_fusion.calculate_score(
-                    metrics=metric_results,
-                    llm_evaluation=llm_evaluation,
-                    mqm_evaluation=mqm_evaluation,
-                    evidence=evidence_items,
-                )
+                for record_id, context in record_lookup.items():
+                    record = context["record"]
+                    provider_result = (
+                        record.get("llm_evaluations", {}).get(provider)
+                    )
 
-                record["llm_evaluation"] = llm_evaluation
-                record["mqm_evaluation"] = mqm_evaluation
-                record["final_evaluation"] = final_evaluation
+                    if (
+                        not isinstance(provider_result, dict)
+                        or provider_result.get("evaluation") is None
+                    ):
+                        continue
 
-                
+                    provider_mqm_inputs.append({
+                        "record_id": record_id,
+                        "source": record["source"],
+                        "translation": record["hypothesis"],
+                        "source_lang": record.get("source_lang"),
+                        "target_lang": record.get("target_lang"),
+                        "domain": record.get("domain"),
+                        "reference": record.get("reference"),
+                        "evidence": context["evidence"],
+                        "llm_evaluation": provider_result["evaluation"],
+                    })
+
+                if not provider_mqm_inputs:
+                    continue
+
+                try:
+                    mqm_service = MQMService(provider=provider)
+                    provider_mqm_results = mqm_service.classify_batch(
+                        provider_mqm_inputs
+                    )
+                except Exception as exc:
+                    provider_mqm_results = {
+                        item["record_id"]: {
+                            "error": f"{type(exc).__name__}: {exc}"
+                        }
+                        for item in provider_mqm_inputs
+                    }
+
+                for item in provider_mqm_inputs:
+                    record_id = item["record_id"]
+                    context = record_lookup[record_id]
+                    record = context["record"]
+
+                    mqm_evaluation = provider_mqm_results.get(record_id)
+
+                    if (
+                        not isinstance(mqm_evaluation, dict)
+                        or "error" in mqm_evaluation
+                    ):
+                        error_message = (
+                            mqm_evaluation.get("error", "MQM batch returned "
+                                "no result.")
+                            if isinstance(mqm_evaluation, dict)
+                            else "MQM batch returned no result."
+                        )
+                        record["mqm_evaluations"][provider] = {
+                            "error": error_message
+                        }
+                        record["final_evaluations"][provider] = {
+                            "error": (
+                                "Final score was not calculated because "
+                                "MQM evaluation failed."
+                            )
+                        }
+                        continue
+
+                    record["mqm_evaluations"][provider] = mqm_evaluation
+
+                    try:
+                        record["final_evaluations"][provider] = (
+                            score_fusion.calculate_score(
+                                metrics=record.get("metrics") or {},
+                                llm_evaluation=record["llm_evaluations"][provider],
+                                mqm_evaluation=mqm_evaluation,
+                                evidence=context["evidence"],
+                            )
+                        )
+                    except Exception as exc:
+                        record["final_evaluations"][provider] = {
+                            "error": f"{type(exc).__name__}: {exc}"
+                        }
+
             dataset["chunks"] = chunk_result
             dataset["query_retrieval"] = query_results
 
@@ -368,7 +511,7 @@ async def evaluate(
                 paragraph_records.append({
                     "text": record["text"],
                     "language": record["language"],
-                    "domain": record["domain"],
+                    "domain": record.get("domain", "general"),
                     "source_type": record["source_type"],
                     "authority": record["authority"],
                     "document_id": record["document_id"],
@@ -408,7 +551,7 @@ async def evaluate(
                 section_records.append({
                     "text": record["text"],
                     "language": record["language"],
-                    "domain": record["domain"],
+                    "domain": record.get("domain", "general"),
                     "source_type": record["source_type"],
                     "authority": record["authority"],
                     "document_id": record["document_id"],
@@ -443,9 +586,11 @@ async def evaluate(
     # ==================================================
 
     preprocessing_result = preprocess(
-        source,
-        hypothesis
-    )
+            source,
+            hypothesis,
+            source_lang=source_lang,
+            target_lang=target_lang,
+        )
 
     sentence_record = {
         "id": 1,
@@ -520,19 +665,21 @@ async def evaluate(
 
     
     
+    
     # ==================================================
     # MODULE 8: EVIDENCE-GROUNDED LLM EVALUATION
     # ==================================================
-    # Convert retrieval results into clean evidence
-    
+
+    # Convert retrieval results into clean evidence.
+    # Both models will receive the same evidence.
     evidence_items = build_llm_evidence(
         retrieval_results
     )
 
-
     llm_evaluator = LLMEvaluator()
 
-    llm_evaluation = llm_evaluator.evaluate(
+    # Run both LLM evaluations using the same inputs.
+    llm_evaluations = llm_evaluator.evaluate(
         source=source,
         translation=hypothesis,
         source_lang=source_lang,
@@ -544,31 +691,95 @@ async def evaluate(
         evaluation_instructions=None
     )
 
-    mqm_service = MQMService()
-
-    mqm_evaluation = mqm_service.classify(
-        source=source,
-        translation=hypothesis,
-        source_lang=source_lang,
-        target_lang=target_lang,
-        domain=domain,
-        reference=reference,
-        evidence=evidence_items,
-        llm_evaluation=llm_evaluation,
-    )
-
     # ==================================================
-    # MODULE 10: SCORE FUSION
+    # MODULE 9: PROVIDER-SPECIFIC MQM EVALUATION
     # ==================================================
+
+    mqm_evaluations = {}
+    final_evaluations = {}
 
     score_fusion = ScoreFusion()
 
-    final_evaluation = score_fusion.calculate_score(
-        metrics=metric_results,
-        llm_evaluation=llm_evaluation,
-        mqm_evaluation=mqm_evaluation,
-        evidence=evidence_items,
-    )
+    for provider in ("gemini", "qwen"):
+        provider_result = llm_evaluations.get(provider)
+
+        # Preserve the error if this provider's LLM evaluation failed.
+        if (
+            not isinstance(provider_result, dict)
+            or "evaluation" not in provider_result
+        ):
+            error_result = (
+                provider_result
+                if isinstance(provider_result, dict)
+                else {"error": "Missing or invalid LLM evaluation result."}
+            )
+
+            mqm_evaluations[provider] = {
+                "error": error_result.get(
+                    "error",
+                    "LLM evaluation was unsuccessful; MQM was skipped."
+                )
+            }
+
+            final_evaluations[provider] = {
+                "error": error_result.get(
+                    "error",
+                    "Final score was not calculated because LLM evaluation failed."
+                )
+            }
+
+            continue
+
+        # Each provider gets its own MQM service and result.
+        try:
+            mqm_service = MQMService(provider=provider)
+
+            mqm_evaluation = mqm_service.classify(
+                source=source,
+                translation=hypothesis,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                domain=domain,
+                reference=reference,
+                evidence=evidence_items,
+                llm_evaluation=provider_result["evaluation"],
+            )
+
+            mqm_evaluations[provider] = mqm_evaluation
+
+        except Exception as exc:
+            mqm_evaluations[provider] = {
+                "error": f"{type(exc).__name__}: {exc}"
+            }
+
+            final_evaluations[provider] = {
+                "error": "Final score was not calculated because MQM evaluation failed."
+            }
+
+            continue
+
+        # ==================================================
+        # MODULE 10: PROVIDER-SPECIFIC SCORE FUSION
+        # ==================================================
+
+        try:
+            final_evaluations[provider] = (
+                score_fusion.calculate_score(
+                    metrics=metric_results,
+                    llm_evaluation=provider_result,
+                    mqm_evaluation=mqm_evaluation,
+                    evidence=evidence_items,
+                )
+            )
+
+        except Exception as exc:
+            final_evaluations[provider] = {
+                "error": f"{type(exc).__name__}: {exc}"
+            }
+
+    # ==================================================
+    # FINAL RESPONSE
+    # ==================================================
 
     return {
         "source": source,
@@ -579,9 +790,7 @@ async def evaluate(
         "queries": generated_queries,
         "retrieval": retrieval_results,
         "metrics": metric_results,
-        "llm_evaluation": llm_evaluation,
-        "mqm_evaluation": mqm_evaluation,
-        "final_evaluation": final_evaluation
+        "llm_evaluations": llm_evaluations,
+        "mqm_evaluations": mqm_evaluations,
+        "final_evaluations": final_evaluations,
     }
-
-

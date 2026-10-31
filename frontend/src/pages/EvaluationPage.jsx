@@ -83,10 +83,16 @@ function EvaluationPage() {
         domain: inputData.domain || "General",
       });
 
-      console.log(
-        "DATASET RESULT:",
-        result
-      );
+      // console.log(
+      //   "DATASET RESULT:",
+      //   result
+      // );
+
+      // setEvaluationResult(result);
+
+      console.log("DATASET RESULT:", JSON.stringify(result, null, 2));
+      console.log("DATASET RESULT TYPE:", typeof result);
+      console.log("DATASET RESULT KEYS:", Object.keys(result || {}));
 
       setEvaluationResult(result);
 
@@ -191,7 +197,7 @@ function EvaluationPage() {
 
           {/* LLM Evaluation */}
           <LLMEvaluation
-            evaluation={evaluationResult.llm_evaluation}
+            evaluation={evaluationResult}
             evidence={evaluationResult.retrieved_evidence}
           />
 
@@ -346,12 +352,8 @@ function DatasetSentenceDetails({
 
       {/* LLM Evaluation */}
       <LLMEvaluation
-        evaluation={
-          evaluation.llm_evaluation
-        }
-        evidence={
-          evaluation.retrieved_evidence
-        }
+        evaluation={evaluation}
+        evidence={evaluation.retrieved_evidence}
       />
 
     </div>

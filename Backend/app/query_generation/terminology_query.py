@@ -20,5 +20,11 @@ def generate_terminology_query(
         return ""
 
     return " ".join(
-        terminology + [domain, source_lang, target_lang]
-    )
+    str(item)
+    for item in terminology + [
+        domain or "",
+        source_lang or "",
+        target_lang or ""
+    ]
+    if item is not None and str(item).strip()
+)
