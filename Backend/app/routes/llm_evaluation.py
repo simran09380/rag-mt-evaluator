@@ -1,8 +1,7 @@
-from fastapi import APIRouter
+
+from fastapi import APIRouter, Request
 
 from app.schemas.llm_evaluation import LLMEvaluationRequest
-from app.services.llm_evaluator import LLMEvaluator
-
 
 router = APIRouter(
     prefix="/evaluate/llm",
@@ -11,27 +10,29 @@ router = APIRouter(
 
 
 @router.post("/")
-async def evaluate_with_llm(request: LLMEvaluationRequest):
-
-    evaluator = LLMEvaluator()
+def evaluate_with_llm(
+    http_request: Request,
+    payload: LLMEvaluationRequest
+):
+    evaluator = http_request.app.state.llm_evaluator
 
     result = evaluator.evaluate(
-        source=request.source,
-        translation=request.translation,
-        source_lang=request.source_lang,
-        target_lang=request.target_lang,
-        domain=request.domain,
-        reference=request.reference,
+        source=payload.source,
+        translation=payload.translation,
+        source_lang=payload.source_lang,
+        target_lang=payload.target_lang,
+        domain=payload.domain,
+        reference=payload.reference,
         evidence=[
             item.model_dump()
-            for item in request.retrieved_evidence.evidence
+            for item in payload.retrieved_evidence.evidence
         ],
         metrics=(
-            request.metrics.model_dump()
-            if request.metrics
+            payload.metrics.model_dump()
+            if payload.metrics
             else None
         ),
-        evaluation_instructions=request.evaluation_instructions,
+        evaluation_instructions=payload.evaluation_instructions,
     )
 
     return result

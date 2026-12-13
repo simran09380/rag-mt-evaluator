@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
-  ShieldAlert,
   CheckCircle2,
 } from "lucide-react";
 
@@ -25,6 +24,8 @@ function ErrorAnalysis({ errorAnalysis = {} }) {
   const totalPenalty =
     Number(errorAnalysis?.total_penalty ?? 0);
 
+  const isFailed = errorAnalysis?.status === "failed";
+
   return (
     <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
       {/* Header */}
@@ -46,18 +47,18 @@ function ErrorAnalysis({ errorAnalysis = {} }) {
       <div className="grid grid-cols-3 gap-2">
         <SummaryCard
           label="Total"
-          value={totalErrors}
+          value={isFailed ? "—" : totalErrors}
         />
 
         <SummaryCard
           label="Major"
-          value={majorErrors}
+          value={isFailed ? "—" : majorErrors}
           danger
         />
 
         <SummaryCard
           label="Minor"
-          value={minorErrors}
+          value={isFailed ? "—" : minorErrors}
         />
       </div>
 
@@ -68,65 +69,87 @@ function ErrorAnalysis({ errorAnalysis = {} }) {
         </span>
 
         <span className="text-xs font-semibold text-rose-400">
-          {totalPenalty.toFixed(3)}
+          {isFailed ? "—" : totalPenalty.toFixed(3)}
         </span>
       </div>
 
       {/* No Errors */}
-      {errors.length === 0 ? (
-        <div className="mt-4 flex items-center gap-3 rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-4">
-          <CheckCircle2
-            size={18}
-            className="shrink-0 text-emerald-400"
-          />
+      
+{/* MQM Failure */}
+{isFailed ? (
+  <div className="mt-4 flex items-center gap-3 rounded-xl border border-rose-500/10 bg-rose-500/5 p-4">
+    <AlertTriangle
+      size={18}
+      className="shrink-0 text-rose-400"
+    />
 
-          <div>
-            <p className="text-xs font-semibold text-emerald-300">
-              No MQM errors detected
-            </p>
+    <div>
+      <p className="text-xs font-semibold text-rose-300">
+        MQM Evaluation Failed
+      </p>
 
-            <p className="mt-1 text-[10px] leading-4 text-slate-500">
-              The MQM classifier did not identify any translation
-              errors for this evaluation.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-slate-600">
-              Detected Errors
-            </p>
+      <p className="mt-1 text-[10px] leading-4 text-slate-500">
+        {errorAnalysis?.error ||
+          "MQM classification could not be completed."}
+      </p>
+    </div>
+  </div>
+) : errors.length === 0 ? (
+  <div className="mt-4 flex items-center gap-3 rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-4">
+    <CheckCircle2
+      size={18}
+      className="shrink-0 text-emerald-400"
+    />
 
-            <span className="text-[10px] text-slate-600">
-              {errors.length} found
-            </span>
-          </div>
+    <div>
+      <p className="text-xs font-semibold text-emerald-300">
+        No MQM errors detected
+      </p>
 
-          {errors.map((error, index) => {
-            const errorId =
-              error?.id ||
-              error?.error_id ||
-              `MQM-${index + 1}`;
+      <p className="mt-1 text-[10px] leading-4 text-slate-500">
+        The MQM classifier did not identify any translation
+        errors for this evaluation.
+      </p>
+    </div>
+  </div>
+) : (
+  <div className="mt-4 space-y-3">
+    <div className="flex items-center justify-between">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-slate-600">
+        Detected Errors
+      </p>
 
-            const isOpen = openError === errorId;
+      <span className="text-[10px] text-slate-600">
+        {errors.length} found
+      </span>
+    </div>
 
-            return (
-              <ErrorCard
-                key={errorId}
-                error={error}
-                index={index}
-                isOpen={isOpen}
-                onToggle={() =>
-                  setOpenError(
-                    isOpen ? null : errorId
-                  )
-                }
-              />
-            );
-          })}
-        </div>
-      )}
+    {errors.map((error, index) => {
+      if (!error || typeof error !== "object") {
+        return null;
+      }
+
+      const errorId =
+        error.id ||
+        error.error_id ||
+        `MQM-${index + 1}`;
+
+      const isOpen = openError === errorId;
+
+      return (
+        <ErrorCard
+          key={errorId}
+          error={error}
+          index={index}
+          isOpen={isOpen}
+          onToggle={() =>
+            setOpenError(isOpen ? null : errorId)
+          }
+        />
+      );
+    })}
+  </div>
+)}
     </section>
   );
 }
@@ -171,6 +194,9 @@ function ErrorCard({
   isOpen,
   onToggle,
 }) {
+  if (!error || typeof error !== "object") {
+    return null;
+  }
   const severity = String(
     error?.severity || "unknown"
   ).toLowerCase();
@@ -369,9 +395,9 @@ function formatValue(value) {
     return value.join(", ");
   }
 
-  if (typeof value === "object") {
-    return JSON.stringify(value);
-  }
+  if (value && typeof value === "object") {
+  return JSON.stringify(value);
+}
 
   return String(value);
 }

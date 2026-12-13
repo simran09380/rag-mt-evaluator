@@ -497,6 +497,7 @@ class ScoreFusion:
 
         return max(scores)
 
+    
     @staticmethod
     def _calculate_evidence_agreement(
         llm_evaluation: dict[str, Any],
@@ -504,14 +505,6 @@ class ScoreFusion:
         supported_by_evidence: bool,
     ) -> float:
 
-        if not supported_by_evidence:
-            return 0.0
-
-        # ----------------------------------------------
-        # Collect evidence IDs cited by the LLM
-        # ----------------------------------------------
-
-        evidence_ids = set()
 
         dimensions = [
             "accuracy",
@@ -523,61 +516,148 @@ class ScoreFusion:
             "omissions",
             "additions",
         ]
+        print("\n========== EVIDENCE AGREEMENT DEBUG ==========")
+        print("supported_by_evidence:", supported_by_evidence)
+        print("Evidence count:", len(evidence))
+        print("\nALL EVIDENCE DETAILS:")
+
+        for item in evidence:
+            print({
+                    "id": item.get("id"),
+                    "type": item.get("type"),
+                    "keys": list(item.keys()),
+                    "relevance": item.get("relevance"),
+                    "source_similarity": item.get("source_similarity"),
+                    "hypothesis_similarity": item.get("hypothesis_similarity"),
+            })
+        print("LLM evaluation keys:", list(llm_evaluation.keys()))
 
         for dimension in dimensions:
-
-            result = llm_evaluation.get(
-                dimension
-            )
-
-            if not isinstance(result, dict):
-                continue
-
-            for evidence_id in result.get(
-                "evidence_ids",
-                []
-            ):
-
-                evidence_ids.add(
-                    evidence_id
+            result = llm_evaluation.get(dimension)
+            if isinstance(result, dict):
+                print(
+                    dimension,
+                    "score:", result.get("score"),
+                    "evidence_ids:", result.get("evidence_ids")
                 )
 
-        if not evidence_ids:
+        print("==============================================\n")
+        if not supported_by_evidence or not evidence:
             return 0.0
-
         # ----------------------------------------------
-        # Match E1/E2/... with evidence objects
+        # 1. Build valid evidence lookup
         # ----------------------------------------------
 
-        relevance_scores = []
+        evidence_lookup = {}
 
         for item in evidence:
 
             if not isinstance(item, dict):
                 continue
 
-            if item.get("id") not in evidence_ids:
+            evidence_id = item.get("id")
+
+            if evidence_id is not None:
+                evidence_lookup[str(evidence_id)] = item
+
+        if not evidence_lookup:
+            return 0.0
+
+        # ----------------------------------------------
+        # 2. Calculate citation coverage
+        # ----------------------------------------------
+
+        evaluated_dimensions = 0
+        grounded_dimensions = 0
+        cited_evidence_ids = set()
+
+        for dimension in dimensions:
+
+            result = llm_evaluation.get(dimension)
+
+            if not isinstance(result, dict):
                 continue
 
-            relevance = item.get(
-                "relevance"
+            score = ScoreFusion._extract_dimension_score(
+                result
             )
 
-            if relevance is not None:
+            if score is None:
+                continue
 
-                relevance_scores.append(
-                    ScoreFusion._clamp(
-                        float(relevance)
-                    )
-                )
+            evaluated_dimensions += 1
+
+            dimension_evidence_ids = result.get(
+                "evidence_ids",
+                []
+            )
+
+            if not isinstance(dimension_evidence_ids, list):
+                continue
+
+            valid_dimension_ids = {
+                str(evidence_id)
+                for evidence_id in dimension_evidence_ids
+                if str(evidence_id) in evidence_lookup
+            }
+
+            if valid_dimension_ids:
+                grounded_dimensions += 1
+                cited_evidence_ids.update(valid_dimension_ids)
+
+        if evaluated_dimensions == 0 or not cited_evidence_ids:
+            return 0.0
+
+        citation_coverage = (
+            grounded_dimensions / evaluated_dimensions
+        )
+
+        # ----------------------------------------------
+        # 3. Calculate cited evidence relevance
+        # ----------------------------------------------
+
+        relevance_scores = []
+
+        for evidence_id in cited_evidence_ids:
+
+            item = evidence_lookup[evidence_id]
+
+            relevance = item.get("relevance")
+
+            if relevance is None:
+                continue
+
+            try:
+                relevance = float(relevance)
+
+                if not (
+                    relevance >= 0.0 and relevance <= 1.0
+                ):
+                    continue
+
+                relevance_scores.append(relevance)
+
+            except (TypeError, ValueError):
+                continue
 
         if not relevance_scores:
             return 0.0
 
-        return (
-            sum(relevance_scores)
-            / len(relevance_scores)
+        average_relevance = (
+            sum(relevance_scores) / len(relevance_scores)
         )
+
+        # ----------------------------------------------
+        # 4. Final evidence agreement score
+        # ----------------------------------------------
+
+        evidence_agreement = (
+            0.50 * citation_coverage
+            + 0.50 * average_relevance
+        )
+
+        return ScoreFusion._clamp(evidence_agreement)
+
 
     # ==================================================
     # MODULE 9

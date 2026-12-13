@@ -11,6 +11,9 @@ function TranslationComparison({ evaluation = {} }) {
   const [showDifferences, setShowDifferences] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
 
+  const sourceLanguage = evaluation?.source_lang || "English";
+  const targetLanguage = evaluation?.target_lang || "Hindi";
+
   const source = evaluation?.source_sentence || "";
   const translation = evaluation?.machine_translation || "";
   const reference = evaluation?.reference || "";
@@ -54,11 +57,9 @@ function TranslationComparison({ evaluation = {} }) {
           onClick={() =>
             setShowDifferences((previous) => !previous)
           }
-          disabled={!reference}
+          
           className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[10px] font-medium transition ${
-            !reference
-              ? "cursor-not-allowed border-white/5 text-slate-700"
-              : showDifferences
+            showDifferences
               ? "border-violet-500/30 bg-violet-500/10 text-violet-300"
               : "border-violet-500/30 text-violet-300 hover:bg-violet-500/10"
           }`}
@@ -75,7 +76,7 @@ function TranslationComparison({ evaluation = {} }) {
       <div className="space-y-3">
         <TranslationBlock
           label="Source"
-          language="English"
+          language={sourceLanguage}
           value={source}
           badgeClass="bg-blue-500/10 text-blue-400"
           copied={copiedField === "source"}
@@ -84,7 +85,7 @@ function TranslationComparison({ evaluation = {} }) {
 
         <TranslationBlock
           label="Machine Translation"
-          language="Hindi"
+          language={targetLanguage}
           value={translation}
           badgeClass="bg-violet-500/10 text-violet-400"
           copied={copiedField === "translation"}
@@ -95,7 +96,7 @@ function TranslationComparison({ evaluation = {} }) {
 
         <TranslationBlock
           label="Reference"
-          language="Hindi"
+          language={targetLanguage}
           value={reference}
           badgeClass="bg-violet-500/10 text-violet-400"
           copied={copiedField === "reference"}
@@ -150,7 +151,11 @@ function TranslationBlock({
         <div
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${badgeClass}`}
         >
-          {language === "English" ? "EN" : "HI"}
+          {String(language).toLowerCase().startsWith("en")
+          ? "EN"
+          : String(language).toLowerCase().startsWith("hi")
+          ? "HI"
+          : String(language).slice(0, 2).toUpperCase()}
         </div>
 
         {/* Text */}

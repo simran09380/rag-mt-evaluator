@@ -5,6 +5,9 @@ import {
   mapDatasetRecordToEvaluation,
 } from "../utils/evaluationMapper";
 
+import {
+  AlertTriangle,
+} from "lucide-react";
 
 import Navbar from "../components/Navbar";
 import EvaluationInput from "../components/EvaluationInput";
@@ -23,7 +26,10 @@ import LLMEvaluation from "../components/LLMEvaluation";
 import DatasetSummary from "../components/DatasetSummary";
 import SentenceResultsTable from "../components/SentenceResultsTable";
 
-import { evaluateTranslation,evaluateDataset, } from "../api/evaluationApi";
+import {
+  evaluateTranslation,
+  evaluateDataset,
+} from "../api/evaluationApi";
 
 function EvaluationPage() {
   const [selectedDatasetSentence, setSelectedDatasetSentence] = useState(null);
@@ -32,12 +38,15 @@ function EvaluationPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [showResults, setShowResults] = useState(false);
   const [evaluationResult, setEvaluationResult] = useState(null);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handleEvaluate = async (inputData) => {
-  console.log("Evaluation Input:", inputData);
+
 
   setEvaluationMode(inputData.mode);
   setSelectedDatasetSentence(null);
+  setEvaluationResult(null);
+  setErrorMessage("");
   setShowResults(false);
   setIsEvaluating(true);
   setCurrentStep(1);
@@ -62,14 +71,16 @@ function EvaluationPage() {
       setCurrentStep(10);
       setShowResults(true);
     } catch (error) {
-      console.error(
-        "Evaluation API Error:",
-        error
-      );
+  console.error("Evaluation API Error:", error);
 
-      setIsEvaluating(false);
-      setShowResults(false);
-    }
+  setErrorMessage(
+    error.message || "Sentence evaluation failed. Please try again."
+  );
+
+  setIsEvaluating(false);
+  setCurrentStep(0);
+  setShowResults(false);
+}
 
     return;
   }
@@ -90,9 +101,7 @@ function EvaluationPage() {
 
       // setEvaluationResult(result);
 
-      console.log("DATASET RESULT:", JSON.stringify(result, null, 2));
-      console.log("DATASET RESULT TYPE:", typeof result);
-      console.log("DATASET RESULT KEYS:", Object.keys(result || {}));
+     
 
       setEvaluationResult(result);
 
@@ -100,14 +109,16 @@ function EvaluationPage() {
       setCurrentStep(10);
       setShowResults(true);
     } catch (error) {
-      console.error(
-        "Dataset Evaluation API Error:",
-        error
-      );
+  console.error("Dataset Evaluation API Error:", error);
 
-      setIsEvaluating(false);
-      setShowResults(false);
-    }
+  setErrorMessage(
+    error.message || "Dataset evaluation failed. Please try again."
+  );
+
+  setIsEvaluating(false);
+  setCurrentStep(0);
+  setShowResults(false);
+}
 
     return;
   }
@@ -152,6 +163,26 @@ function EvaluationPage() {
           isEvaluating={isEvaluating}
         />
 
+        {errorMessage && (
+  <div className="mt-5 rounded-xl border border-rose-500/20 bg-rose-500/5 p-4">
+    <div className="flex items-start gap-3">
+      <AlertTriangle
+        size={18}
+        className="mt-0.5 text-rose-400"
+      />
+
+      <div>
+        <p className="text-sm font-semibold text-rose-400">
+          Evaluation Failed
+        </p>
+
+        <p className="mt-1 text-xs text-slate-400">
+          {errorMessage}
+        </p>
+      </div>
+    </div>
+  </div>
+)}
 
         {/* Results */}
         {showResults && evaluationMode === "sentence" && (

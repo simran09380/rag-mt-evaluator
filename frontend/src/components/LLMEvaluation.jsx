@@ -50,44 +50,21 @@ const DIMENSIONS = [
   },
 ];
 
-function getProviderEvaluation(evaluation = {}, provider) {
-  // Accept the complete API response or a direct provider evaluation.
-  const providerMap =
-    evaluation?.llm_evaluations ||
-    evaluation?.llm_evaluation_by_provider ||
-    null;
-
-  if (providerMap?.[provider]) return providerMap[provider];
-
-  if (evaluation?.[provider]) return evaluation[provider];
-
-  // Original single-provider format.
-  if (!providerMap && !evaluation?.gemini && !evaluation?.qwen) {
-    return evaluation;
-  }
-
-  return null;
+function getLLMEvaluation(evaluation = {}) {
+  return evaluation?.llm_evaluation || evaluation;
 }
 
 function LLMEvaluation({ evaluation = {}, evidence = [] }) {
-  const hasProviderMap = Boolean(
-    evaluation?.llm_evaluations ||
-    evaluation?.llm_evaluation_by_provider ||
-    evaluation?.gemini ||
-    evaluation?.qwen
-  );
+  const data = getLLMEvaluation(evaluation);
 
-  const providers = hasProviderMap
-    ? ["gemini", "qwen"].filter((provider) =>
-        Boolean(getProviderEvaluation(evaluation, provider))
-      )
-    : ["single"];
+  const model = data?.model || "Qwen3-1.7B";
 
   return (
     <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="h-5 w-1 rounded-full bg-violet-500" />
+
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold text-white">
@@ -95,102 +72,44 @@ function LLMEvaluation({ evaluation = {}, evidence = [] }) {
               </h2>
               <Brain size={15} className="text-violet-400" />
             </div>
+
             <p className="mt-1 text-[10px] text-slate-500">
               Evidence-grounded evaluation across 8 quality dimensions
             </p>
           </div>
         </div>
 
-        {hasProviderMap && (
-          <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-3 py-1 text-[10px] font-medium text-violet-300">
-            Parallel Comparison
-          </span>
-        )}
+        <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-3 py-1 text-[10px] font-medium text-violet-300">
+          {model}
+        </span>
       </div>
 
-      <div
-        className={`grid gap-5 ${
-          providers.length > 1 ? "xl:grid-cols-2" : "grid-cols-1"
-        }`}
-      >
-        {providers.map((provider) => {
-          const data =
-            provider === "single"
-              ? evaluation
-              : getProviderEvaluation(evaluation, provider);
-
-          if (!data) return null;
-
-          return (
-            <ProviderEvaluation
-              key={provider}
-              provider={provider}
-              evaluation={data}
-              evidence={evidence}
-              showProvider={provider !== "single"}
-            />
-          );
-        })}
-      </div>
+      <ProviderEvaluation
+        evaluation={data}
+        evidence={evidence}
+        
+      />
     </section>
   );
 }
 
 function ProviderEvaluation({
-  provider,
   evaluation = {},
   evidence = [],
-  showProvider,
 }) {
   const [openDimension, setOpenDimension] = useState(null);
   const [selectedEvidence, setSelectedEvidence] = useState(null);
 
-  const model =
-    evaluation?.model ||
-    (provider === "single" ? "Not available" : provider.toUpperCase());
+  
 
   const supportedByEvidence =
     evaluation?.supported_by_evidence === true;
 
-  const isGemini = provider === "gemini";
+
 
   return (
     <div className="min-w-0 rounded-xl border border-white/10 bg-[#0b1020] p-4">
-      {showProvider && (
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${
-                isGemini ? "bg-blue-400" : "bg-violet-400"
-              }`}
-            />
-            <h3 className="text-sm font-semibold capitalize text-white">
-              {provider} Evaluation
-            </h3>
-          </div>
-
-          <span
-            className={`rounded-full border px-2 py-1 text-[9px] ${
-              isGemini
-                ? "border-blue-500/20 bg-blue-500/10 text-blue-300"
-                : "border-violet-500/20 bg-violet-500/10 text-violet-300"
-            }`}
-          >
-            {model}
-          </span>
-        </div>
-      )}
-
-      {!showProvider && (
-        <div className="mb-4 text-right">
-          <p className="text-[9px] uppercase tracking-wider text-slate-600">
-            Model
-          </p>
-          <p className="mt-1 text-[10px] font-medium text-slate-400">
-            {model}
-          </p>
-        </div>
-      )}
+     
 
       <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-slate-900/50 px-3 py-3">
         <div className="flex items-center gap-2">

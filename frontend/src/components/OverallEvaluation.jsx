@@ -78,13 +78,17 @@ function SingleOverallEvaluation({ evaluation = {} }) {
   const weights = finalEvaluation?.weights || {};
 
   const finalScore =
-    typeof finalEvaluation?.final_score === "number"
-      ? finalEvaluation.final_score
-      : typeof evaluation?.overall_score === "number"
-        ? evaluation.overall_score
-        : 0;
+  typeof finalEvaluation?.final_score === "number"
+    ? finalEvaluation.final_score
+    : typeof evaluation?.overall_score === "number"
+      ? evaluation.overall_score
+      : null;
 
-  const qualityLabel = evaluation?.quality_label || getQualityLabel(finalScore);
+   const qualityLabel =
+  evaluation?.quality_label ||
+  (finalScore === null
+    ? "Not Available"
+    : getQualityLabel(finalScore));
   const evaluationType = finalEvaluation?.evaluation_type || "reference_based";
 
   const weightedScore =
@@ -117,12 +121,18 @@ function SingleOverallEvaluation({ evaluation = {} }) {
         <div
           className="relative flex h-36 w-36 items-center justify-center rounded-full"
           style={{
-            background: `conic-gradient(#34d399 ${Math.min(Math.max(finalScore, 0), 100) * 3.6}deg, #1e293b 0deg)`,
+            background: `conic-gradient(#34d399 ${
+                finalScore === null
+                  ? 0
+                  : Math.min(Math.max(finalScore, 0), 100) * 3.6
+              }deg, #1e293b 0deg)`,
           }}
         >
           <div className="absolute inset-[7px] flex flex-col items-center justify-center rounded-full bg-[#0b1020]">
             <div className="text-3xl font-bold tracking-tight text-white">
-              {finalScore.toFixed(2)}
+              {finalScore === null
+                ? "N/A"
+                : finalScore.toFixed(2)}
             </div>
             <div className="text-[10px] text-slate-500">/ 100</div>
           </div>
@@ -212,7 +222,9 @@ function SingleOverallEvaluation({ evaluation = {} }) {
               <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2">
                 <span className="text-[10px] font-semibold text-slate-300">Final Score</span>
                 <span className="text-base font-bold text-violet-300">
-                  {finalScore.toFixed(2)} / 100
+                  {finalScore === null
+                    ? "N/A"
+                    : finalScore.toFixed(2)} / 100
                 </span>
               </div>
             </div>
@@ -233,68 +245,19 @@ function normalizeFinalEvaluation(data = {}) {
   };
 }
 
-function ProviderHeading({ provider }) {
-  const isGemini = provider.toLowerCase() === "gemini";
 
-  return (
-    <div className="mb-2 flex items-center gap-2">
-      <span className={`h-2 w-2 rounded-full ${isGemini ? "bg-blue-400" : "bg-violet-400"}`} />
-      <span className="text-xs font-semibold capitalize text-slate-200">
-        {provider} Evaluation
-      </span>
-    </div>
-  );
-}
 
 function OverallEvaluation({ evaluation = {} }) {
-  const finalEvaluations =
-    evaluation?.final_evaluations ||
-    evaluation?.final_evaluation_by_provider ||
-    null;
-
-  const providers = ["gemini", "qwen"];
-  const hasProviderMap =
-    finalEvaluations && providers.some((provider) => finalEvaluations[provider]);
-
-  if (!hasProviderMap) {
-    const directProviderMap =
-      providers.some((provider) => evaluation?.[provider]) &&
-      !evaluation?.final_evaluation;
-
-    if (directProviderMap) {
-      return (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {providers.filter((provider) => evaluation[provider]).map((provider) => (
-            <div key={provider} className="min-w-0">
-              <ProviderHeading provider={provider} />
-              <SingleOverallEvaluation evaluation={normalizeFinalEvaluation(evaluation[provider])} />
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    return <SingleOverallEvaluation evaluation={evaluation} />;
-  }
+  const qwenFinalEvaluation =
+    evaluation?.final_evaluations?.qwen ||
+    evaluation?.final_evaluation_by_provider?.qwen ||
+    evaluation?.qwen ||
+    evaluation;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-sm font-semibold text-white">Gemini vs Qwen</h2>
-        <p className="mt-1 text-[11px] text-slate-500">
-          Compare final translation-quality scores from both evaluators.
-        </p>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        {providers.filter((provider) => finalEvaluations[provider]).map((provider) => (
-          <div key={provider} className="min-w-0">
-            <ProviderHeading provider={provider} />
-            <SingleOverallEvaluation evaluation={normalizeFinalEvaluation(finalEvaluations[provider])} />
-          </div>
-        ))}
-      </div>
-    </div>
+    <SingleOverallEvaluation
+      evaluation={normalizeFinalEvaluation(qwenFinalEvaluation)}
+    />
   );
 }
 

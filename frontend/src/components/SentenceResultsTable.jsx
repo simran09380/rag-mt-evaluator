@@ -6,7 +6,10 @@ import {
 } from "lucide-react";
 
 function getQualityLabel(score) {
-  if (typeof score !== "number") {
+  if (
+    typeof score !== "number" ||
+    !Number.isFinite(score)
+  ) {
     return "Not Available";
   }
 
@@ -32,8 +35,12 @@ function SentenceResultsTable({
         String(item?.sentence_id ?? "")
           .toLowerCase()
           .includes(searchText) ||
-        item?.source?.toLowerCase().includes(searchText) ||
-        item?.translation?.toLowerCase().includes(searchText);
+        String(item?.source ?? "")
+          .toLowerCase()
+          .includes(searchText) ||
+        String(item?.translation ?? "")
+          .toLowerCase()
+          .includes(searchText);
 
       const matchesFilter =
         filter === "All" ||
@@ -53,7 +60,7 @@ function SentenceResultsTable({
           </h2>
 
           <p className="mt-1 text-xs text-slate-500">
-            Compare Gemini and Qwen scores for each translation.
+            View Qwen evaluation scores and MQM errors for each translation.
           </p>
         </div>
 
@@ -98,7 +105,7 @@ function SentenceResultsTable({
 
       {/* Table */}
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[1050px] border-collapse">
+        <table className="w-full min-w-[900px] border-collapse">
           <thead>
             <tr className="border-b border-white/10">
               <th className="px-3 py-3 text-left text-[10px] font-medium uppercase tracking-wider text-slate-600">
@@ -111,10 +118,6 @@ function SentenceResultsTable({
 
               <th className="px-3 py-3 text-left text-[10px] font-medium uppercase tracking-wider text-slate-600">
                 Translation
-              </th>
-
-              <th className="px-3 py-3 text-center text-[10px] font-medium uppercase tracking-wider text-slate-600">
-                Gemini Score
               </th>
 
               <th className="px-3 py-3 text-center text-[10px] font-medium uppercase tracking-wider text-slate-600">
@@ -161,22 +164,23 @@ function SentenceResultsTable({
                   </p>
                 </td>
 
-                {/* Gemini Score */}
-                <td className="px-3 py-4 text-center">
-                  <ScoreValue score={item.gemini_score} />
-                </td>
-
-                {/* Qwen Score */}
-                <td className="px-3 py-4 text-center">
-                  <ScoreValue score={item.qwen_score} />
-                </td>
+                  {/* Qwen Score */}
+                    <td className="px-3 py-4 text-center">
+                      <ScoreValue score={item.overall_score} />
+                    </td>
 
                 {/* Quality: based on primary/fallback score */}
                 <td className="px-3 py-4 text-center">
                   <QualityBadge
                     label={
-                      item.quality_label ||
-                      getQualityLabel(item.overall_score)
+                      item.quality_label &&
+                      item.quality_label !== "Not Available"
+                        ? item.quality_label
+                        : getQualityLabel(
+                            typeof item.overall_score === "number"
+                              ? item.overall_score
+                              : Number(item.overall_score)
+                          )
                     }
                   />
                 </td>
@@ -190,9 +194,10 @@ function SentenceResultsTable({
                         : "text-xs font-medium text-orange-400"
                     }
                   >
-                    {typeof item.error_count === "number"
-                      ? item.error_count
-                      : "—"}
+                    {typeof item.error_count === "number" &&
+                      Number.isFinite(item.error_count)
+                        ? item.error_count
+                        : "—"}
                   </span>
                 </td>
 
@@ -208,7 +213,7 @@ function SentenceResultsTable({
 
             {filteredResults.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center">
+                <td colSpan={7} className="px-4 py-10 text-center">
                   <p className="text-sm text-slate-400">
                     No sentences found.
                   </p>
@@ -227,9 +232,15 @@ function SentenceResultsTable({
 }
 
 function ScoreValue({ score }) {
+  const validScore =
+    score !== null &&
+    score !== undefined &&
+    score !== "" &&
+    Number.isFinite(Number(score));
+
   return (
     <span className="text-sm font-bold text-slate-200">
-      {typeof score === "number" ? score.toFixed(2) : "—"}
+      {validScore ? Number(score).toFixed(2) : "—"}
     </span>
   );
 }

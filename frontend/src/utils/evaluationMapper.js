@@ -162,8 +162,18 @@ function mapProviderResult(result, provider) {
     overall_score: finalScore,
     quality_label: getQualityLabel(finalScore),
     evaluation_status: {
-      llm: llmResponse?.error ? "failed" : "completed",
-      mqm: mqm?.error ? "failed" : "completed",
+      llm: llmResponse?.error
+        ? "failed"
+        : Object.keys(llmResponse).length > 0
+          ? "completed"
+          : "unavailable",
+
+      mqm: mqm?.error
+        ? "failed"
+        : Object.keys(mqm).length > 0
+          ? "completed"
+          : "unavailable",
+
       final_score: finalEvaluation?.error
         ? "failed"
         : finalScore === null
@@ -173,67 +183,55 @@ function mapProviderResult(result, provider) {
   };
 }
 
+
 export function mapEvaluationResponse(result = {}) {
   const metrics = result?.metrics || {};
   const referenceMetrics = metrics?.reference_based || {};
   const referenceFreeMetrics = metrics?.reference_free || {};
 
-  const retrievedEvidence = mapRetrievalToEvidence(result?.retrieval);
-
-  const hasParallelResults = Boolean(
-    result?.llm_evaluations ||
-    result?.mqm_evaluations ||
-    result?.final_evaluations ||
-    result?.llm_evaluation_by_provider ||
-    result?.final_evaluation_by_provider
+  const retrievedEvidence = mapRetrievalToEvidence(
+    result?.retrieval
   );
 
-  const providerEvaluations = hasParallelResults
-    ? {
-        gemini: mapProviderResult(result, "gemini"),
-        qwen: mapProviderResult(result, "qwen"),
-      }
-    : null;
+  // Qwen-only evaluation
+  const qwenResult = mapProviderResult(result, "qwen");
 
-  // Maintain compatibility with existing components that expect
-  // a single evaluation. Gemini is the default when available.
-  const primaryProvider = providerEvaluations
-    ? providerEvaluations.gemini?.overall_score !== null
-      ? "gemini"
-      : providerEvaluations.qwen?.overall_score !== null
-        ? "qwen"
-        : "gemini"
-    : null;
-
-  const primary = primaryProvider
-    ? providerEvaluations[primaryProvider]
-    : null;
-
-  // Support the old, single-provider backend response format.
+  // Support legacy single-provider response
   const legacyFinal = result?.final_evaluation || {};
   const legacyLLMResponse = result?.llm_evaluation || {};
   const legacyLLM = legacyLLMResponse?.evaluation || {};
   const legacyMQM = result?.mqm_evaluation || {};
 
-  const finalEvaluation =
-    primary?.final_evaluation || legacyFinal;
+  const hasQwenResult = Boolean(
+  result?.llm_evaluations?.qwen ||
+  result?.mqm_evaluations?.qwen ||
+  result?.final_evaluations?.qwen ||
+  result?.llm_evaluation_by_provider?.qwen ||
+  result?.mqm_evaluation_by_provider?.qwen ||
+  result?.final_evaluation_by_provider?.qwen
+);
 
-  const llmEvaluation =
-    primary?.llm_evaluation || {
-      ...legacyLLM,
-      model: legacyLLMResponse?.model || null,
-      supported_by_evidence:
-        legacyLLMResponse?.supported_by_evidence ?? false,
-    };
+  const finalEvaluation = hasQwenResult
+    ? qwenResult.final_evaluation
+    : legacyFinal;
 
-  const mqmEvaluation =
-    primary?.mqm_evaluation || legacyMQM;
+  const llmEvaluation = hasQwenResult
+    ? qwenResult.llm_evaluation
+    : {
+        ...legacyLLM,
+        model: legacyLLMResponse?.model || null,
+        supported_by_evidence:
+          legacyLLMResponse?.supported_by_evidence ?? false,
+      };
+
+  const mqmEvaluation = hasQwenResult
+    ? qwenResult.mqm_evaluation
+    : legacyMQM;
 
   const overallScore =
-    primary?.overall_score ??
-    (typeof legacyFinal?.final_score === "number"
-      ? legacyFinal.final_score
-      : 0);
+    typeof finalEvaluation?.final_score === "number"
+      ? finalEvaluation.final_score
+      : 0;
 
   return {
     sentence_id: 1,
@@ -249,11 +247,11 @@ export function mapEvaluationResponse(result = {}) {
     reference: result?.reference || "",
 
     overall_score: overallScore,
+
     quality_label: getQualityLabel(
-      primary?.overall_score ??
-        (typeof legacyFinal?.final_score === "number"
-          ? legacyFinal.final_score
-          : null)
+      typeof finalEvaluation?.final_score === "number"
+        ? finalEvaluation.final_score
+        : null
     ),
 
     confidence: finalEvaluation?.confidence ?? null,
@@ -283,8 +281,9 @@ export function mapEvaluationResponse(result = {}) {
         referenceFreeMetrics?.untranslated_token_ratio ?? 0,
     },
 
-    dimension_scores:
-      primary?.dimension_scores || getLLMDimensions(legacyLLM),
+    dimension_scores: hasQwenResult
+      ? qwenResult.dimension_scores
+      : getLLMDimensions(legacyLLM),
 
     llm_evaluation: llmEvaluation,
     mqm_evaluation: mqmEvaluation,
@@ -292,17 +291,35 @@ export function mapEvaluationResponse(result = {}) {
     retrieved_evidence: retrievedEvidence,
     final_evaluation: finalEvaluation,
 
-    // New fields for the Gemini vs Qwen comparison.
-    provider_evaluations: providerEvaluations,
-    llm_evaluations: result?.llm_evaluations || {},
-    mqm_evaluations: result?.mqm_evaluations || {},
-    final_evaluations: result?.final_evaluations || {},
-    primary_provider: primaryProvider,
+    // Qwen-only result
+    model: llmEvaluation?.model || "Qwen3-1.7B",
+    evaluation_status: hasQwenResult
+      ? qwenResult.evaluation_status
+      : {
+    llm: legacyLLMResponse?.error
+      ? "failed"
+      : Object.keys(legacyLLMResponse).length > 0
+        ? "completed"
+        : "unavailable",
 
-    // Keep the raw response for debugging and future components.
+    mqm: legacyMQM?.error
+      ? "failed"
+      : Object.keys(legacyMQM).length > 0
+        ? "completed"
+        : "unavailable",
+
+    final_score: legacyFinal?.error
+      ? "failed"
+      : typeof legacyFinal?.final_score === "number"
+        ? "completed"
+        : "unavailable",
+  },
+
     raw_response: result,
   };
 }
+
+
 
 export function mapDatasetResults(datasetResult) {
   const records = Array.isArray(datasetResult?.data)
@@ -310,32 +327,15 @@ export function mapDatasetResults(datasetResult) {
     : [];
 
   return records.map((record) => {
-    const geminiScore =
-      record?.final_evaluations?.gemini?.final_score;
-
-    const qwenScore =
-      record?.final_evaluations?.qwen?.final_score;
-
-    // Gemini primary; Qwen fallback
     const finalScore =
-      typeof geminiScore === "number"
-        ? geminiScore
-        : typeof qwenScore === "number"
-        ? qwenScore
-        : null;
-
-    const geminiErrors =
-      record?.mqm_evaluations?.gemini?.total_errors;
-
-    const qwenErrors =
-      record?.mqm_evaluations?.qwen?.total_errors;
+      record?.final_evaluations?.qwen?.final_score ??
+      record?.final_evaluation?.final_score ??
+      null;
 
     const errorCount =
-      typeof geminiErrors === "number"
-        ? geminiErrors
-        : typeof qwenErrors === "number"
-        ? qwenErrors
-        : null;
+      record?.mqm_evaluations?.qwen?.total_errors ??
+      record?.mqm_evaluation?.total_errors ??
+      null;
 
     return {
       sentence_id: record?.id,
@@ -343,18 +343,13 @@ export function mapDatasetResults(datasetResult) {
       translation: record?.hypothesis || "",
       reference: record?.reference || "",
 
-      overall_score: finalScore,
-
-      gemini_score:
-        typeof geminiScore === "number" ? geminiScore : null,
-
-      qwen_score:
-        typeof qwenScore === "number" ? qwenScore : null,
+      overall_score:
+        typeof finalScore === "number" ? finalScore : null,
 
       quality_label:
-        finalScore === null
-          ? "Not Available"
-          : getQualityLabel(finalScore),
+        typeof finalScore === "number"
+          ? getQualityLabel(finalScore)
+          : "Not Available",
 
       error_count: errorCount,
       rawRecord: record,
@@ -362,14 +357,14 @@ export function mapDatasetResults(datasetResult) {
   });
 }
 
+
 export function mapDatasetRecordToEvaluation(
   record,
   datasetResult
 ) {
   if (!record) return null;
 
-  // Reuse the single-sentence mapper so parallel-provider results
-  // are handled consistently whenever present in the dataset record.
+  // Reuse the single-sentence mapper for consistent Qwen evaluation mapping.
   const mapped = mapEvaluationResponse({
     ...record,
     retrieval: record?.retrieval,

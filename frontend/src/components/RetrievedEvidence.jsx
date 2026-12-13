@@ -3,7 +3,6 @@ import {
   Database,
   ChevronDown,
   FileText,
-  ShieldCheck,
   Search,
 } from "lucide-react";
 
@@ -108,7 +107,9 @@ function EvidenceCard({
 
               <div className="shrink-0 text-right">
                 <p className="text-xs font-semibold text-emerald-400">
-                  {(Number(item.relevance || 0) * 100).toFixed(1)}%
+                  {Number.isFinite(Number(item.relevance))
+                    ? `${(Number(item.relevance) * 100).toFixed(1)}%`
+                    : "N/A"}
                 </p>
 
                 <p className="text-[9px] text-slate-600">
@@ -264,14 +265,14 @@ function EvidenceCard({
               />
 
               <MetaRow
-                label="Source Type"
+                label="Evidence Title"
                 value={formatLabel(item.title)}
               />
 
-              {item.source && (
+              {item.source_id && (
                 <MetaRow
                   label="Source ID"
-                  value={item.source}
+                  value={item.source_id}
                 />
               )}
             </div>
@@ -284,7 +285,18 @@ function EvidenceCard({
 
 
 function ScoreItem({ label, value }) {
-  const score = Number(value || 0);
+  const score =
+    value !== null &&
+    value !== undefined &&
+    value !== "" &&
+    Number.isFinite(Number(value))
+      ? Number(value)
+      : null;
+
+  const percentage =
+    score !== null
+      ? Math.min(Math.max(score * 100, 0), 100)
+      : 0;
 
   return (
     <div className="rounded-lg border border-white/5 bg-black/10 p-2.5">
@@ -294,19 +306,14 @@ function ScoreItem({ label, value }) {
         </span>
 
         <span className="text-[10px] font-semibold text-slate-300">
-          {score.toFixed(3)}
+          {score !== null ? score.toFixed(3) : "N/A"}
         </span>
       </div>
 
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-800">
         <div
           className="h-full rounded-full bg-violet-500"
-          style={{
-            width: `${Math.min(
-              Math.max(score * 100, 0),
-              100
-            )}%`,
-          }}
+          style={{ width: `${percentage}%` }}
         />
       </div>
     </div>

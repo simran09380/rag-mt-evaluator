@@ -21,20 +21,20 @@ def build_mqm_prompt(
 
     taxonomy_text = json.dumps(
         MQM_TAXONOMY,
-        indent=2,
         ensure_ascii=False,
+        separators=(",", ":"),
     )
 
     evidence_text = json.dumps(
         evidence or [],
-        indent=2,
         ensure_ascii=False,
+        separators=(",", ":"),
     )
 
     evaluation_text = json.dumps(
         llm_evaluation or {},
-        indent=2,
         ensure_ascii=False,
+        separators=(",", ":"),
     )
 
     allowed_categories = [

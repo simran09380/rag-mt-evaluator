@@ -6,34 +6,44 @@ import {
 } from "lucide-react";
 
 function getQualityLabel(score) {
-  if (typeof score !== "number") return "Not Available";
+  if (
+    typeof score !== "number" ||
+    !Number.isFinite(score)
+  ) {
+    return "Not Available";
+  }
 
   if (score >= 90) return "Excellent";
   if (score >= 75) return "Good";
   if (score >= 60) return "Needs Review";
+
   return "Poor";
 }
 
 function getRecordScore(record) {
-  const geminiScore =
-    record?.final_evaluations?.gemini?.final_score;
-
   const qwenScore =
-    record?.final_evaluations?.qwen?.final_score;
+    record?.final_evaluations?.qwen?.final_score ??
+    record?.final_evaluation_by_provider?.qwen?.final_score;
 
-  if (typeof geminiScore === "number") {
-    return geminiScore;
-  }
-
-  if (typeof qwenScore === "number") {
-    return qwenScore;
+  if (
+    qwenScore !== null &&
+    qwenScore !== undefined &&
+    qwenScore !== "" &&
+    Number.isFinite(Number(qwenScore))
+  ) {
+    return Number(qwenScore);
   }
 
   // Backward compatibility with the older response format
   const legacyScore = record?.final_evaluation?.final_score;
 
-  return typeof legacyScore === "number"
-    ? legacyScore
+  return (
+    legacyScore !== null &&
+    legacyScore !== undefined &&
+    legacyScore !== "" &&
+    Number.isFinite(Number(legacyScore))
+  )
+    ? Number(legacyScore)
     : null;
 }
 
@@ -46,9 +56,13 @@ function DatasetSummary({ dataset }) {
     dataset?.metadata?.num_records ?? records.length;
 
   // Calculate scores using the available provider evaluation
-  const scores = records
-    .map(getRecordScore)
-    .filter((score) => typeof score === "number");
+   const scores = records
+      .map(getRecordScore)
+      .filter(
+        (score) =>
+          typeof score === "number" &&
+          Number.isFinite(score)
+      );
 
   const evaluatedSentences = scores.length;
 
@@ -96,7 +110,7 @@ function DatasetSummary({ dataset }) {
       title: "Evaluated Sentences",
       value: evaluatedSentences,
       icon: CheckCircle2,
-      description: "Successfully evaluated by Gemini or Qwen",
+      description: "Successfully evaluated by Qwen",
     },
     {
       title: "Average Score",
@@ -105,7 +119,7 @@ function DatasetSummary({ dataset }) {
           ? averageScore.toFixed(1)
           : "—",
       icon: BarChart3,
-      description: "Gemini score preferred; Qwen used as fallback",
+      description: "Average Qwen final evaluation score",
     },
     {
       title: "Needs Review",

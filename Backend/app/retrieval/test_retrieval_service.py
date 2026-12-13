@@ -82,6 +82,10 @@ chunks = [
 # Create Query Retrieval Service
 # =========================================
 
+if chunks:
+    print("Chunk keys:", list(chunks[0].keys()))
+    print("Document ID:", chunks[0].get("document_id"))
+    print("Metadata:", chunks[0].get("metadata", {}))
 service = QueryRetrievalService(
     chunks=chunks,
     index_manager=index_manager

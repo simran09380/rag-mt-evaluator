@@ -77,8 +77,9 @@ def build_llm_evidence(retrieval_results, max_items=15):
                 "source": source_text,
                 "translation": translation_text,
                 "type": evidence_type,
-                 # Module 6 reranking information
-                "relevance": relevance,
+
+                # Module 6 reranking information
+                "relevance": result.get("relevance"),
                 "semantic_score": result.get("semantic_score"),
                 "source_similarity": result.get("source_similarity"),
                 "hypothesis_similarity": result.get("hypothesis_similarity"),
@@ -102,6 +103,8 @@ async def evaluate(
     source_lang,
     target_lang,
     domain,
+    llm_evaluator: LLMEvaluator,
+    mqm_service: MQMService,
 ):
 
    
@@ -265,9 +268,28 @@ async def evaluate(
             evaluation_inputs = []
             record_lookup = {}
 
-            llm_evaluator = LLMEvaluator()
+            
             score_fusion = ScoreFusion()
 
+            print("\n========== CURRENT CHUNK DIAGNOSTIC ==========")
+
+            if embedded_chunks:
+                sample = embedded_chunks[0]
+
+                print("Top-level keys:", list(sample.keys()))
+
+                print("Document ID:", sample.get("document_id"))
+
+                print("Metadata:", {
+                    k: v for k, v in sample.get("metadata", {}).items()
+                    if "embedding" not in k.lower()
+                })
+
+                print("Total chunks:", len(embedded_chunks))
+            else:
+                print("No embedded chunks found!")
+
+            print("==============================================\n")
             query_retrieval_service = QueryRetrievalService(
                 chunks=embedded_chunks,
                 index_manager=index_manager
@@ -299,7 +321,10 @@ async def evaluate(
                     )
                 )
 
-                evidence_items = build_llm_evidence(record_retrieval)
+                evidence_items = build_llm_evidence(
+                    record_retrieval,
+                    max_items=5,
+                )
 
                 # Ensure every record has a stable, unique ID for batch mapping.
                 record_id = str(
@@ -339,7 +364,8 @@ async def evaluate(
             # MODULE 8: BATCH LLM EVALUATION
             # ==================================================
 
-            # One request per provider per batch, rather than per sentence.
+            # Evaluate all records through the shared Qwen model.
+            # Each record is evaluated independently within configured batches.
             llm_batch_results = llm_evaluator.evaluate_batch(
                 evaluation_inputs
             )
@@ -355,26 +381,21 @@ async def evaluate(
                 llm_evaluations = llm_batch_results.get(
                     record_id,
                     {
-                        "gemini": {
-                            "evaluation": None,
-                            "model": None,
-                            "supported_by_evidence": False,
-                            "error": "No batch evaluation result returned.",
-                        },
+                        
                         "qwen": {
                             "evaluation": None,
                             "model": None,
                             "supported_by_evidence": False,
                             "error": "No batch evaluation result returned.",
-                        },
-                    },
+                        }
+                    }
                 )
 
                 # Initialise result containers and prepare valid MQM inputs
-                # separately for Gemini and Qwen.
+                # for Qwen.
                 mqm_evaluations = {}
                 final_evaluations = {}
-                for provider in ("gemini", "qwen"):
+                for provider in ("qwen",):
                     provider_result = llm_evaluations.get(provider)
 
                     if (
@@ -406,7 +427,7 @@ async def evaluate(
 
             # Collect all eligible records per provider and classify MQM
             # in batches across the entire dataset.
-            for provider in ("gemini", "qwen"):
+            for provider in ("qwen",):
                 provider_mqm_inputs = []
 
                 for record_id, context in record_lookup.items():
@@ -437,8 +458,9 @@ async def evaluate(
                     continue
 
                 try:
-                    mqm_service = MQMService(provider=provider)
-                    provider_mqm_results = mqm_service.classify_batch(
+                    current_mqm_service = mqm_service
+
+                    provider_mqm_results = current_mqm_service.classify_batch(
                         provider_mqm_inputs
                     )
                 except Exception as exc:
@@ -634,6 +656,27 @@ async def evaluate(
     # MODULE 5: HYBRID RETRIEVAL
     # ==================================================
 
+
+    print("\n========== CURRENT CHUNK DIAGNOSTIC ==========")
+
+    if embedded_chunks:
+        sample = embedded_chunks[0]
+
+        print("Top-level keys:", list(sample.keys()))
+
+        print("Document ID:", sample.get("document_id"))
+
+        print("Metadata:", {
+            k: v for k, v in sample.get("metadata", {}).items()
+            if "embedding" not in k.lower()
+        })
+
+        print("Total chunks:", len(embedded_chunks))
+    else:
+        print("No embedded chunks found!")
+
+    print("==============================================\n")
+
     query_retrieval_service = QueryRetrievalService(
         chunks=embedded_chunks,
         index_manager=index_manager
@@ -671,12 +714,12 @@ async def evaluate(
     # ==================================================
 
     # Convert retrieval results into clean evidence.
-    # Both models will receive the same evidence.
+    # qwen will receive the retrieved evidence.
     evidence_items = build_llm_evidence(
         retrieval_results
     )
 
-    llm_evaluator = LLMEvaluator()
+    
 
     # Run both LLM evaluations using the same inputs.
     llm_evaluations = llm_evaluator.evaluate(
@@ -700,13 +743,13 @@ async def evaluate(
 
     score_fusion = ScoreFusion()
 
-    for provider in ("gemini", "qwen"):
+    for provider in ("qwen",):
         provider_result = llm_evaluations.get(provider)
 
         # Preserve the error if this provider's LLM evaluation failed.
         if (
             not isinstance(provider_result, dict)
-            or "evaluation" not in provider_result
+            or provider_result.get("evaluation") is None
         ):
             error_result = (
                 provider_result
@@ -730,11 +773,11 @@ async def evaluate(
 
             continue
 
-        # Each provider gets its own MQM service and result.
+        # Use the shared Qwen MQM service.
         try:
-            mqm_service = MQMService(provider=provider)
+            current_mqm_service = mqm_service
 
-            mqm_evaluation = mqm_service.classify(
+            mqm_evaluation = current_mqm_service.classify(
                 source=source,
                 translation=hypothesis,
                 source_lang=source_lang,

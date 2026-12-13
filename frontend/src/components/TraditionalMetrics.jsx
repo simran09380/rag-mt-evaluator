@@ -1,5 +1,19 @@
 import { BarChart3, Info } from "lucide-react";
 
+function toMetricValue(value) {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) ? number : null;
+}
+
 function TraditionalMetrics({
   metrics = {},
   referenceFreeMetrics = {},
@@ -7,43 +21,43 @@ function TraditionalMetrics({
   const metricList = [
     {
       name: "BLEU",
-      value: Number(metrics?.BLEU ?? 0),
+      value: toMetricValue(metrics?.BLEU),
       description:
         "Measures n-gram overlap with the reference translation.",
     },
     {
       name: "chrF",
-      value: Number(metrics?.chrF ?? 0),
+      value: toMetricValue(metrics?.chrF),
       description:
         "Measures character n-gram similarity with the reference.",
     },
     {
       name: "chrF++",
-      value: Number(metrics?.["chrF++"] ?? 0),
+      value: toMetricValue(metrics?.["chrF++"]),
       description:
         "Character n-gram metric that also considers word-level information.",
     },
     {
       name: "METEOR",
-      value: Number(metrics?.METEOR ?? 0),
+      value: toMetricValue(metrics?.METEOR),
       description:
         "Measures unigram matching with emphasis on precision and recall.",
     },
     {
       name: "BERTScore",
-      value: Number(metrics?.BERTScore ?? 0),
+      value: toMetricValue(metrics?.BERTScore),
       description:
         "Measures semantic similarity using contextual embeddings.",
     },
     {
       name: "COMET",
-      value: Number(metrics?.COMET ?? 0),
+      value: toMetricValue(metrics?.COMET),
       description:
         "Learned evaluation metric for machine translation quality.",
     },
     {
       name: "TER",
-      value: Number(metrics?.TER ?? 0),
+      value: toMetricValue(metrics?.TER),
       inverse: true,
       description:
         "Measures the amount of editing required to transform the translation into the reference. Lower is better.",
@@ -53,38 +67,38 @@ function TraditionalMetrics({
   const referenceFreeList = [
     {
       name: "Multilingual Similarity",
-      value: Number(
-        referenceFreeMetrics?.multilingual_similarity ?? 0
-      ),
+      value: toMetricValue(
+          referenceFreeMetrics?.multilingual_similarity
+        ),
     },
     {
       name: "Word Alignment Coverage",
-      value: Number(
-        referenceFreeMetrics?.word_alignment_coverage ?? 0
+       value: toMetricValue(
+        referenceFreeMetrics?.word_alignment_coverage
       ),
     },
     {
       name: "Entity Preservation",
-      value: Number(
-        referenceFreeMetrics?.entity_preservation ?? 0
+      value: toMetricValue(
+        referenceFreeMetrics?.entity_preservation
       ),
     },
     {
       name: "Terminology Accuracy",
-      value: Number(
-        referenceFreeMetrics?.terminology_accuracy ?? 0
+      value: toMetricValue(
+        referenceFreeMetrics?.terminology_accuracy
       ),
     },
     {
       name: "Length Ratio",
-      value: Number(
-        referenceFreeMetrics?.length_ratio ?? 0
+      value: toMetricValue(
+        referenceFreeMetrics?.length_ratio
       ),
     },
     {
       name: "Untranslated Token Ratio",
-      value: Number(
-        referenceFreeMetrics?.untranslated_token_ratio ?? 0
+      value: toMetricValue(
+        referenceFreeMetrics?.untranslated_token_ratio
       ),
       inverse: true,
     },
@@ -117,10 +131,13 @@ function TraditionalMetrics({
       {/* Reference-Based Metrics */}
       <div className="space-y-4">
         {metricList.map((metric) => {
-          const percentage = Math.min(
-            Math.max(metric.value * 100, 0),
-            100
-          );
+          const percentage =
+            metric.value === null
+              ? 0
+              : Math.min(
+                  Math.max(metric.value * 100, 0),
+                  100
+                );
 
           return (
             <div key={metric.name}>
@@ -136,7 +153,9 @@ function TraditionalMetrics({
                       : "text-slate-300"
                   }`}
                 >
-                  {metric.value.toFixed(3)}
+                  {metric.value === null
+                    ? "N/A"
+                    : metric.value.toFixed(3)}
                 </span>
               </div>
 
@@ -184,8 +203,13 @@ function TraditionalMetrics({
              * displaying the actual value.
              */
             const barValue =
-              metric.name === "Length Ratio"
-                ? Math.min(displayValue * 50, 100)
+              displayValue === null
+                ? 0
+                : metric.name === "Length Ratio"
+                ? Math.min(
+                    Math.max(displayValue * 50, 0),
+                    100
+                  )
                 : Math.min(
                     Math.max(displayValue * 100, 0),
                     100
@@ -208,7 +232,9 @@ function TraditionalMetrics({
                         : "text-slate-200"
                     }`}
                   >
-                    {displayValue.toFixed(3)}
+                    {displayValue === null
+                      ? "N/A"
+                      : displayValue.toFixed(3)}
                   </span>
                 </div>
 
